@@ -2,7 +2,7 @@
 // runner can load this file directly (see test/naming.test.js).
 
 /** @typedef {{ key?: string, name?: string, agent?: boolean, shell?: boolean }} Program */
-/** @typedef {{ tab: string, terminal: string | null, status: string | null, program?: Program, title?: string, cwd?: string | null }} Pane */
+/** @typedef {{ tab: string, terminal: string | null, status: string | null, app?: string | null, program?: Program, title?: string, cwd?: string | null }} Pane */
 /** @typedef {{ address: string, name?: string | null, title?: string | null, labels?: Record<string, string> }} Terminal */
 /** @typedef {{ id: string, name: string, named: boolean }} Tab */
 /** @typedef {{ tabs?: Tab[] }} Space */
@@ -35,11 +35,34 @@ export function truncate(text, max = MAX_NAME) {
 }
 
 /**
- * A terminal title without the spinner or status glyphs agents put in front of it.
+ * A terminal title without the spinner or status glyphs agents put in front of it, and
+ * without Codex's blinking "[ ! ] " / "[ . ] " mark (it waits for the person).
  * @param {unknown} title
  */
 export function cleanTitle(title) {
-  return String(title ?? "").replace(/^[^\p{L}\p{N}([{"'`~/]+/u, "").replace(/\s+/g, " ").trim();
+  return String(title ?? "").replace(/^(?:\[ [!.] \] |[^\p{L}\p{N}([{"'`~/])+/u, "").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Whether the pane runs Codex, by what it reports (OSC 7501 `app`) or its program.
+ * @param {Partial<Pane> | null | undefined} pane
+ */
+export function isCodex(pane) {
+  return pane?.app === "codex" || pane?.program?.key === "codex";
+}
+
+/**
+ * What a Codex title says the session works on. Codex writes `<thread> | <project>`, and
+ * `<project>` alone (its folder's name) until the thread has a name: the thread, or "" when
+ * the title only names the folder.
+ * @param {string} title a cleaned title
+ * @param {string | null | undefined} cwd the pane's folder
+ */
+export function codexThread(title, cwd) {
+  const bar = title.lastIndexOf(" | ");
+  if (bar >= 0) return title.slice(0, bar).trim();
+  const folder = String(cwd ?? "").replace(/[\\/]+$/, "").split(/[\\/]/).pop();
+  return folder && title === folder ? "" : title;
 }
 
 /**
@@ -168,7 +191,8 @@ export function generalName(terminal, pane) {
   const address = terminal?.address ?? pane?.terminal;
   const name = String(terminal?.name ?? "").trim();
   if (name && !isAddress(name, address)) return truncate(name);
-  const title = cleanTitle(terminal?.title || pane?.title);
+  let title = cleanTitle(terminal?.title || pane?.title);
+  if (isCodex(pane)) title = codexThread(title, pane?.cwd);
   if (/^[~/]/.test(title)) return null; // a shell showing its folder
   if (!title || isAddress(title, address) || isGenericTitle(title, pane?.program)) return null;
   return truncate(title);

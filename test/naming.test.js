@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  MAX_NAME, PENDING_MS, agentTabs, cleanTitle, countNamed, firstmateName, generalName,
+  MAX_NAME, PENDING_MS, agentTabs, cleanTitle, codexThread, countNamed, firstmateName, generalName, isCodex,
   parseBacklog, reconcile, stripProject, truncate, folderName, shellName,
 } from "../mods/herdr-tab-namer/naming.js";
 
@@ -40,6 +40,26 @@ test("cleanTitle drops spinner and status glyphs in front", () => {
   assert.equal(cleanTitle("(draft) notes"), "(draft) notes");
   assert.equal(cleanTitle("✳ ~/src"), "~/src");
   assert.equal(cleanTitle("⠼ /tmp"), "/tmp");
+  assert.equal(cleanTitle("[ ! ] Fix the login bug | app"), "Fix the login bug | app", "Codex's blinking mark");
+  assert.equal(cleanTitle("[ . ] ⠼ Fix the login bug"), "Fix the login bug");
+  assert.equal(cleanTitle("[web] login"), "[web] login", "a title's own bracket stays");
+});
+
+test("a Codex title names its thread, not its folder", () => {
+  const codex = { key: "codex", name: "Codex", agent: true, shell: false };
+  const pane = { program: codex, app: "codex", cwd: "/home/me/src/app" };
+  assert.equal(codexThread("Fix the login bug | app", "/home/me/src/app"), "Fix the login bug");
+  assert.equal(codexThread("a | b | app", null), "a | b", "only the last part is the folder");
+  assert.equal(codexThread("app", "/home/me/src/app/"), "", "no thread yet");
+  assert.equal(codexThread("app", "C:\\src\\app"), "");
+  assert.equal(codexThread("Fix the login bug", "/home/me/src/app"), "Fix the login bug", "a title without the folder");
+  assert.equal(generalName({ title: "⠏ Fix the login bug | app" }, pane), "Fix the login bug");
+  assert.equal(generalName({ title: "[ ! ] Fix the login bug | app" }, pane), "Fix the login bug");
+  assert.equal(generalName({ title: "app" }, pane), null, "the folder alone says nothing");
+  assert.equal(generalName({ title: "guillaume" }, { app: "codex", cwd: "/home/guillaume" }), null, "told by what it reports");
+  assert.equal(generalName({ name: "reviewer", title: "Fix | app" }, pane), "reviewer");
+  assert.equal(generalName({ title: "Fix the login bug | app" }, { program: claude }), "Fix the login bug | app", "other agents keep theirs");
+  assert.equal(isCodex({ program: claude, app: "claude-code" }), false);
 });
 
 test("parseBacklog reads every row's project and title like Firstmate's snapshot", () => {
